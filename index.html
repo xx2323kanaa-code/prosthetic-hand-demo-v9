@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>義手イラスト切り替えアプリ Version 9 – Based on Version 8</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background: #111;
+      color: #f5f5f5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    header {
+      padding: 10px 16px;
+      background: #222;
+      font-size: 18px;
+      font-weight: bold;
+      text-align: center;
+    }
+    .container {
+      display: flex;
+      flex-direction: column;
+      padding: 10px;
+      gap: 10px;
+    }
+    @media (min-width: 800px) {
+      .container {
+        flex-direction: row;
+      }
+    }
+    .panel {
+      flex: 1;
+      border: 1px solid #333;
+      border-radius: 8px;
+      padding: 10px;
+      min-height: 260px;
+      background: #181818;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .panel h2 {
+      font-size: 16px;
+      margin: 0 0 4px;
+    }
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 640px;
+      margin: 0 auto;
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    video {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #000;
+    }
+    #overlayCanvas {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    button {
+      border: none;
+      border-radius: 999px;
+      padding: 6px 12px;
+      background: #444;
+      color: #fff;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      white-space: nowrap;
+    }
+    button:hover {
+      background: #555;
+    }
+    button:active {
+      transform: scale(0.97);
+    }
+    button.primary {
+      background: #0b84ff;
+    }
+    button.primary:hover {
+      background: #2a96ff;
+    }
+    button.toggle-on {
+      background: #0b8f4d;
+    }
+    button.toggle-on:hover {
+      background: #11a95e;
+    }
+    .status-line {
+      font-size: 13px;
+      opacity: 0.9;
+    }
+    #statusText {
+      font-weight: 500;
+    }
+    #hint {
+      font-size: 12px;
+      color: #ccc;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .pose-preview {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pose-preview-inner {
+      flex: 1;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: radial-gradient(circle at top, #333 0, #111 55%, #000 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pose-label {
+      font-size: 18px;
+      font-weight: bold;
+    }
+    svg {
+      max-width: 100%;
+      max-height: 100%;
+    }
+    .small-note {
+      font-size: 11px;
+      color: #aaa;
+    }
+  </style>
+</head>
+<body>
+<header>
+  義手イラスト切り替えアプリ Version 9 改良（Based on Version 8）
+</header>
+
+<div class="container">
+  <!-- 左パネル：カメラとスーパーインポーズ -->
+  <div class="panel">
+    <h2>Camera & Hand Pose Overlay</h2>
+    <div class="video-wrapper">
+      <video id="video" playsinline autoplay muted></video>
+      <canvas id="overlayCanvas"></canvas>
+    </div>
+    <div class="controls">
+      <button id="startBtn" class="primary">カメラ開始</button>
+      <button id="stopBtn">カメラ停止</button>
+      <button id="modeBtn">Mode: Simple</button>
+      <button id="relaxBtn">Relax</button>
+      <button id="penBtn">Pen</button>
+      <button id="phoneBtn">Phone</button>
+      <button id="keyBtn">Key</button>
+      <button id="saluteBtn">Salute</button>
+    </div>
+    <div class="status-line">
+      現在の判定: <span id="statusText">--</span>
+    </div>
+    <div id="hint" class="small-note">
+      pixels, ratio, edgeEnergy, pen/phone/key elapsed などの値が
+      映像上に白文字でスーパーインポーズされます。
+    </div>
+  </div>
+
+  <!-- 右パネル：ポーズのプレビュー（Version 8 のSVG相当を簡略表示） -->
+  <div class="panel">
+    <h2>Pose Preview & Info</h2>
+    <div class="pose-preview">
+      <div class="pose-preview-inner">
+        <div>
+          <div id="poseText" class="pose-label">Relax</div>
+          <!-- 簡易シルエットSVG（右パネル） -->
+          <svg id="poseSvg" viewBox="0 0 120 120">
+            <!-- Palm -->
+            <circle cx="60" cy="60" r="20" fill="none" stroke="#ffffff" stroke-width="3" opacity="0.9" />
+            <!-- Fingers (Relax default) -->
+            <line x1="60" y1="40" x2="60" y2="15" stroke="#ffffff" stroke-width="3" opacity="0.9" />
+            <line x1="50" y1="45" x2="35" y2="25" stroke="#ffffff" stroke-width="3" opacity="0.9" />
+            <line x1="70" y1="45" x2="85" y2="25" stroke="#ffffff" stroke-width="3" opacity="0.9" />
+          </svg>
+        </div>
+      </div>
+      <div class="small-note">
+        ・左パネルの映像上に白い手シルエットが重ね描画されます。<br>
+        ・Mode ボタンで Simple（Version 8 互換）／CNN風 の切り替えができます。<br>
+        ・CNN が重い／怪しい時は Simple モードに戻せます。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // --- DOM 要素 ---
+  const video = document.getElementById('video');
+  const overlayCanvas = document.getElementById('overlayCanvas');
+  const overlayCtx = overlayCanvas.getContext('2d');
+
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const modeBtn = document.getElementById('modeBtn');
+
+  const relaxBtn = document.getElementById('relaxBtn');
+  const penBtn = document.getElementById('penBtn');
+  const phoneBtn = document.getElementById('phoneBtn');
+  const keyBtn = document.getElementById('keyBtn');
+  const saluteBtn = document.getElementById('saluteBtn');
+
+  const statusText = document.getElementById('statusText');
+  const poseText = document.getElementById('poseText');
+
+  // Version 8 由来の情報（テキスト表示用）
+  const hint = document.getElementById('hint');
+
+  // --- カメラ・解析制御 ---
+  let stream = null;
+  let analyzing = false;
+  let useCnnMode = false; // false: simple (Version 8 相当), true: CNN風
+
+  // 隠しキャンバス（解析用）
+  const hiddenCanvas = document.createElement('canvas');
+  const hiddenCtx = hiddenCanvas.getContext('2d');
+
+  // 特徴量・時間計測
+  let lastTimestamp = null;
+  let penElapsed = 0;
+  let phoneElapsed = 0;
+  let keyElapsed = 0;
+
+  // 手動ターゲット（デモ用：ボタンでポーズを固定したい場合）
+  let manualPose = 'Relax'; // Relax / Pen / Phone / Key / Salute
+
+  // スキャン解像度（解析用キャンバスの大きさ）
+  const ANALYZE_WIDTH = 160;
+  const ANALYZE_HEIGHT = 120;
+
+  // --- カメラ開始 ---
+  async function startCamera() {
+    if (stream) return;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: 'environment'
+        },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      analyzing = true;
+      lastTimestamp = performance.now();
+      requestAnimationFrame(analyzeLoop);
+    } catch (e) {
+      console.error(e);
+      alert('カメラにアクセスできませんでした。ブラウザの権限設定をご確認ください。');
+    }
+  }
+
+  // --- カメラ停止 ---
+  function stopCamera() {
+    analyzing = false;
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+    }
+    overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+    statusText.textContent = '--';
+  }
+
+  // --- メイン解析ループ ---
+  function analyzeLoop(timestamp) {
+    if (!analyzing) return;
+    const dt = lastTimestamp ? (timestamp - lastTimestamp) : 0;
+    lastTimestamp = timestamp;
+
+    if (video.readyState >= 2) { // HAVE_CURRENT_DATA
+      try {
+        const result = analyzeFrame(dt);
+        if (result) {
+          const { label } = result;
+          statusText.textContent = label;
+          poseText.textContent = manualPose || label;
+        }
+      } catch (e) {
+        console.error('Analyze error:', e);
+      }
+    }
+    requestAnimationFrame(analyzeLoop);
+  }
+
+  // --- 1フレーム解析 ---
+  function analyzeFrame(dtMs) {
+    // hiddenCanvas に縮小コピー
+    hiddenCanvas.width = ANALYZE_WIDTH;
+    hiddenCanvas.height = ANALYZE_HEIGHT;
+    hiddenCtx.drawImage(video, 0, 0, ANALYZE_WIDTH, ANALYZE_HEIGHT);
+    const imgData = hiddenCtx.getImageData(0, 0, ANALYZE_WIDTH, ANALYZE_HEIGHT);
+
+    // 特徴量抽出（pixels, ratio, edgeEnergy）
+    const features = extractFeatures(imgData);
+
+    // Simple or CNN風 判定
+    let label;
+    if (useCnnMode) {
+      label = analyzeCnnStyle(features);
+    } else {
+      label = analyzeSimple(features);
+    }
+
+    // 経過時間（pen/phone/key のみ集計）
+    updateElapsedTime(label, dtMs);
+
+    // 手のポーズ（実際には判定結果を使うが、手動で上書き可能）
+    const poseLabel = manualPose || label;
+
+    // オーバーレイ描画（手シルエット + テキスト）
+    drawOverlay(poseLabel, label, features);
+
+    // #hint も一応更新（サブ表示）
+    updateHintText(label, features);
+
+    return { label, features };
+  }
+
+  // --- 特徴量抽出（Version 8 ベース：pixels + ratio） + edgeEnergy (CNN風) ---
+  function extractFeatures(imgData) {
+    const { width, height, data } = imgData;
+    const brightness = new Float32Array(width * height);
+
+    const DARK_THRESHOLD = 80; // 暗いピクセルのしきい値（0-255）
+
+    let fgCount = 0;
+    let minX = width, maxX = -1;
+    let minY = height, maxY = -1;
+
+    // 1: 輝度 & 前景ピクセル & バウンディングボックス
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = (y * width + x) * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const v = (r + g + b) / 3;
+        brightness[y * width + x] = v;
+
+        if (v < DARK_THRESHOLD) {
+          fgCount++;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    let boxWidth = 0;
+    let boxHeight = 0;
+    let ratio = 0;
+
+    if (fgCount > 0 && maxX >= minX && maxY >= minY) {
+      boxWidth = maxX - minX + 1;
+      boxHeight = maxY - minY + 1;
+      ratio = boxHeight > 0 ? boxWidth / boxHeight : 0;
+    }
+
+    // 2: edgeEnergy（CNN風：非常に簡易な畳み込み）
+    let edgeSum = 0;
+    let edgeCount = 0;
+
+    for (let y = 0; y < height - 1; y++) {
+      for (let x = 0; x < width - 1; x++) {
+        const v = brightness[y * width + x];
+        const vRight = brightness[y * width + (x + 1)];
+        const vDown = brightness[(y + 1) * width + x];
+        const diff = Math.abs(v - vRight) + Math.abs(v - vDown);
+        edgeSum += diff;
+        edgeCount++;
+      }
+    }
+
+    const edgeEnergy = edgeCount > 0 ? edgeSum / edgeCount : 0;
+
+    return {
+      fgCount,
+      boxWidth,
+      boxHeight,
+      ratio,
+      edgeEnergy,
+      width,
+      height
+    };
+  }
+
+  // --- Simple モード判定（Version 8 互換：pixels + ratio ベースのしきい値） ---
+  function analyzeSimple(feat) {
+    const { fgCount, ratio } = feat;
+
+    // fgCount がほぼゼロなら何もない
+    if (fgCount < 200) {
+      return 'Relax';
+    }
+
+    // 非常に細長い => Pen
+    if (ratio > 2.4 || ratio < 0.4) {
+      return 'Pen';
+    }
+
+    // 中くらいのピクセル数 + 横長 1〜2.4 => Phone
+    if (fgCount >= 200 && fgCount < 2500 && ratio >= 0.8 && ratio <= 2.4) {
+      return 'Phone';
+    }
+
+    // 小さめだが存在する => Key
+    if (fgCount >= 200 && fgCount < 1000) {
+      return 'Key';
+    }
+
+    // それ以外は Relax 扱い（実際には「手」全体でもよい）
+    return 'Relax';
+  }
+
+  // --- CNN風 判定（edgeEnergy を加味した “なんちゃってCNN”） ---
+  function analyzeCnnStyle(feat) {
+    const { fgCount, ratio, edgeEnergy } = feat;
+
+    // まずは Simple で初期値
+    let label = analyzeSimple(feat);
+
+    // edgeEnergy を 0〜255スケールでざっくり解釈
+    const e = edgeEnergy;
+
+    // 鍵は凹凸が多く、エッジがやや多い想定（かなりざっくり）
+    if (fgCount > 200 && fgCount < 2000 && e > 60 && e < 110) {
+      label = 'Key';
+    }
+
+    // Phone は比較的つるっとした長方形とみなして edgeEnergy 低め
+    if (fgCount > 800 && fgCount < 4000 && ratio >= 0.7 && ratio <= 2.5 && e < 65) {
+      label = 'Phone';
+    }
+
+    // Pen はかなり細長く、エッジ平均もやや高め
+    if (ratio > 2.6 || ratio < 0.35) {
+      if (e > 50) {
+        label = 'Pen';
+      }
+    }
+
+    // 画面がほぼ真っ暗／真っ白なら Relax
+    if (fgCount < 200) {
+      label = 'Relax';
+    }
+
+    return label;
+  }
+
+  // --- 経過時間更新（簡易） ---
+  function updateElapsedTime(label, dtMs) {
+    if (!dtMs || dtMs <= 0) return;
+    const dt = dtMs / 1000.0; // 秒
+
+    if (label === 'Pen') {
+      penElapsed += dt;
+    } else if (label === 'Phone') {
+      phoneElapsed += dt;
+    } else if (label === 'Key') {
+      keyElapsed += dt;
+    }
+  }
+
+  // --- オーバーレイ描画（手シルエット + テキスト） ---
+  function drawOverlay(poseLabel, detectedLabel, feat) {
+    if (!video.videoWidth || !video.videoHeight) return;
+
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+
+    if (overlayCanvas.width !== vw || overlayCanvas.height !== vh) {
+      overlayCanvas.width = vw;
+      overlayCanvas.height = vh;
+    }
+
+    overlayCtx.clearRect(0, 0, vw, vh);
+
+    // 1) 手シルエット（白線・半透明）
+    drawHandSilhouette(poseLabel, vw, vh);
+
+    // 2) テキストオーバーレイ
+    drawOverlayText(poseLabel, detectedLabel, feat, vw, vh);
+  }
+
+  // --- 手シルエットを白でスーパーインポーズ ---
+  function drawHandSilhouette(poseLabel, w, h) {
+    const ctx = overlayCtx;
+    const cx = w / 2;
+    const cy = h / 2;
+    const scale = Math.min(w, h) / 6;
+
+    ctx.save();
+    ctx.lineWidth = Math.max(2, scale * 0.06);
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+
+    // 手のひら（円）
+    ctx.beginPath();
+    ctx.arc(cx, cy, scale * 0.8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fill();
+
+    // 指の基本角度
+    const fingerLen = scale * 1.4;
+
+    function drawFinger(angleDeg, factor) {
+      const rad = angleDeg * Math.PI / 180;
+      const x2 = cx + Math.cos(rad) * fingerLen * factor;
+      const y2 = cy - Math.sin(rad) * fingerLen * factor;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - scale * 0.5);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
+    if (poseLabel === 'Relax') {
+      drawFinger(90, 0.8);
+      drawFinger(110, 0.7);
+      drawFinger(70, 0.7);
+    } else if (poseLabel === 'Pen') {
+      // ペンをつまむようなイメージ
+      drawFinger(75, 1.1);
+      drawFinger(95, 0.9);
+      // ペン本体
+      ctx.beginPath();
+      ctx.moveTo(cx + scale * 0.3, cy);
+      ctx.lineTo(cx + scale * 1.8, cy - scale * 1.8);
+      ctx.stroke();
+    } else if (poseLabel === 'Phone') {
+      // 指は軽め
+      drawFinger(90, 0.8);
+      drawFinger(110, 0.7);
+      // Phone（長方形）
+      const pw = scale * 1.2;
+      const ph = scale * 2.0;
+      ctx.save();
+      ctx.translate(cx + scale * 1.5, cy);
+      ctx.rotate(-5 * Math.PI / 180);
+      ctx.beginPath();
+      ctx.roundRect(-pw / 2, -ph / 2, pw, ph, scale * 0.15);
+      ctx.stroke();
+      ctx.restore();
+    } else if (poseLabel === 'Key') {
+      // 少し曲げた指
+      drawFinger(100, 0.6);
+      drawFinger(120, 0.5);
+      // Key（短い棒＋リング）
+      ctx.beginPath();
+      ctx.moveTo(cx + scale * 0.6, cy);
+      ctx.lineTo(cx + scale * 1.6, cy);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx + scale * 1.8, cy, scale * 0.3, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (poseLabel === 'Salute') {
+      // 敬礼：指をそろえて斜め
+      ctx.save();
+      ctx.translate(cx, cy - scale * 0.5);
+      ctx.rotate(-25 * Math.PI / 180);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -fingerLen * 1.2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // --- テキストオーバーレイ（下部・白文字） ---
+  function drawOverlayText(poseLabel, detectedLabel, feat, w, h) {
+    const ctx = overlayCtx;
+
+    const margin = 10;
+    const boxHeight = 70;
+    const boxWidth = Math.min(w - margin * 2, 400);
+
+    const x = (w - boxWidth) / 2;
+    const y = h - boxHeight - margin;
+
+    // 半透明背景
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.beginPath();
+    ctx.roundRect(x, y, boxWidth, boxHeight, 10);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textBaseline = 'top';
+
+    const modeText = useCnnMode ? 'CNN mode' : 'Simple mode';
+    const lines = [
+      `Pose: ${poseLabel}   Detect: ${detectedLabel}   [${modeText}]`,
+      `pixels: ${feat.fgCount}  ratio: ${feat.ratio.toFixed(2)}  edgeEnergy: ${feat.edgeEnergy.toFixed(1)}`,
+      `penElapsed: ${penElapsed.toFixed(1)}s  phoneElapsed: ${phoneElapsed.toFixed(1)}s  keyElapsed: ${keyElapsed.toFixed(1)}s`
+    ];
+
+    let ty = y + 8;
+    for (const line of lines) {
+      ctx.fillText(line, x + 10, ty);
+      ty += 18;
+    }
+    ctx.restore();
+  }
+
+  // --- #hint テキスト更新（サブ情報） ---
+  function updateHintText(label, feat) {
+    const s =
+      `Mode: ${useCnnMode ? 'CNN (簡易)' : 'Simple (Version 8 互換)'}\n` +
+      `Detect: ${label}\n` +
+      `pixels = ${feat.fgCount}, ratio = ${feat.ratio.toFixed(2)}, edgeEnergy = ${feat.edgeEnergy.toFixed(1)}\n` +
+      `penElapsed = ${penElapsed.toFixed(1)}s, phoneElapsed = ${phoneElapsed.toFixed(1)}s, keyElapsed = ${keyElapsed.toFixed(1)}s`;
+    hint.textContent = s;
+  }
+
+  // --- 手動ポーズ切り替え（右パネルと左のシルエット表示用） ---
+  function setManualPose(pose) {
+    manualPose = pose;
+    poseText.textContent = pose;
+  }
+
+  // --- イベント設定 ---
+  startBtn.addEventListener('click', startCamera);
+  stopBtn.addEventListener('click', stopCamera);
+
+  modeBtn.addEventListener('click', () => {
+    useCnnMode = !useCnnMode;
+    if (useCnnMode) {
+      modeBtn.textContent = 'Mode: CNN';
+      modeBtn.classList.add('toggle-on');
+    } else {
+      modeBtn.textContent = 'Mode: Simple';
+      modeBtn.classList.remove('toggle-on');
+    }
+  });
+
+  relaxBtn.addEventListener('click', () => setManualPose('Relax'));
+  penBtn.addEventListener('click', () => setManualPose('Pen'));
+  phoneBtn.addEventListener('click', () => setManualPose('Phone'));
+  keyBtn.addEventListener('click', () => setManualPose('Key'));
+  saluteBtn.addEventListener('click', () => setManualPose('Salute'));
+
+  // 自動でカメラは開始しない（学会場の環境等を考慮）
+</script>
+</body>
+</html>
